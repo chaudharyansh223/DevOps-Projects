@@ -16,7 +16,7 @@ spec:
     spec:
       containers:
         - name: backend-container
-          image: anshchaudhary/notes:v1.0.0
+          image: anshchaudhary/notes-app-backend:v1.0.0
           ports:
             - containerPort: 5000
           envFrom:

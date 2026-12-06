@@ -21,21 +21,16 @@ spec:
             - containerPort: 3306
           startupProbe:
             exec:
-              command: ["sh", "-c","mysqladmin ping -h localhost -u${MYSQL_ROOT_USER} -p${MYSQL_ROOT_PASSWORD}"]
+              command: ["sh", "-c","mysqladmin ping -h localhost -uroot -p${MYSQL_ROOT_PASSWORD}"]
           readinessProbe:
             exec: 
-              command: ["sh", "-c","mysqladmin ping -h localhost -u${MYSQL_ROOT_USER} -p${MYSQL_ROOT_PASSWORD}"]
+              command: ["sh", "-c","mysqladmin ping -h localhost -uroot -p${MYSQL_ROOT_PASSWORD}"]
           env:
             - name: MYSQL_ROOT_PASSWORD
               valueFrom:
                 secretKeyRef:
                   name: db-cred
                   key: DB_PASSWORD
-            - name: MYSQL_ROOT_USER
-              valueFrom:
-                secretKeyRef:
-                  name: db-cred
-                  key: DB_USER
           volumeMounts:
             - name: initsql-script
               mountPath: /docker-entrypoint-initdb.d/init.sql

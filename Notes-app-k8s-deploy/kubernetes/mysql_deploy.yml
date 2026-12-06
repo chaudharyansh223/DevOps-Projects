@@ -1,0 +1,51 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: mysql-statefulset
+  namespace: notes-webapp
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      db: mysql
+  template:
+    metadata:
+      name: mysql-pod
+      labels:
+        db: mysql
+    spec:
+      containers:
+        - name: mysql-container
+          image: mysql:8.0
+          ports:
+            - containerPort: 3306
+          startupProbe:
+            exec:
+              command: ["sh", "-c","mysqladmin ping -h localhost -u${MYSQL_ROOT_USER} -p${MYSQL_ROOT_PASSWORD}"]
+          readinessProbe:
+            exec: 
+              command: ["sh", "-c","mysqladmin ping -h localhost -u${MYSQL_ROOT_USER} -p${MYSQL_ROOT_PASSWORD}"]
+          env:
+            - name: MYSQL_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: db-cred
+                  key: DB_PASSWORD
+            - name: MYSQL_ROOT_USER
+              valueFrom:
+                secretKeyRef:
+                  name: db-cred
+                  key: DB_USER
+          volumeMounts:
+            - name: initsql-script
+              mountPath: /docker-entrypoint-initdb.d/init.sql
+            - name: store-data
+              mountPath: /var/lib/mysql
+      volumes:
+        - name: initsql-script
+          configMap:
+            name: initsql
+        - name: store-data
+          hostPath:
+            path: /tmp/mysql
+            type: DirectoryOrCreate

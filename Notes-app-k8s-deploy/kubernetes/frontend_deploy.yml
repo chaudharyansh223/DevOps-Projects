@@ -16,7 +16,7 @@ spec:
     spec: 
       containers:
         - name: frontend-container
-          image: anshchaudhary/notes-webapp
+          image: anshchaudhary/notes-app-frontend
           livenessProbe:
             httpGet:
               path: /

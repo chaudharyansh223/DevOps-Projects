@@ -1,0 +1,27 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redis-deployment
+  namespace: notes-webapp
+spec: 
+  replicas: 1
+  selector:
+    matchLabels:
+      db: redis
+  template:
+    metadata:
+      name: redis-pod
+      labels:
+        db: redis
+    spec:
+      containers:
+        - name: redis-cont
+          image: redis
+          ports:
+            - containerPort: 6379
+          livenessProbe:
+            exec:
+              command: ["redis-cli", "ping"]
+          readinessProbe:
+            exec:
+              command: ["redis-cli", "ping"]

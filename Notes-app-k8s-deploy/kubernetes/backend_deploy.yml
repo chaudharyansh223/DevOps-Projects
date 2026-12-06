@@ -1,0 +1,38 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend-deployment
+  namespace: notes-webapp
+spec: 
+  replicas: 1
+  selector:
+    matchLabels:
+      app: backend
+  template:
+    metadata:
+      name: backend-pod
+      labels:
+        app: backend
+    spec:
+      containers:
+        - name: backend-container
+          image: anshchaudhary/notes:v1.0.0
+          ports:
+            - containerPort: 5000
+          envFrom:
+            - configMapRef:
+                name: db-configs
+            - secretRef:
+                name: db-cred
+          startupProbe:
+            httpGet:
+              path: /api/health
+              port: 5000
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: 5000
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: 5000

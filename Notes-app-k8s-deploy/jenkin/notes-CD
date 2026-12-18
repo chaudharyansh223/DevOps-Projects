@@ -1,0 +1,99 @@
+pipeline {
+    agent any
+    parameters {
+        string(name: "BACKEND_DOCKER_TAG", defaultValue: "", description: "updating docker image tag build by CI job")
+        string(name: "FRONTEND_DOCKER_IMAGE", defaultValue: "", description: "updating docker image build by CI job")
+    }
+    stages {
+        stage("clean: workspace") {
+            steps {
+                cleanWs()
+            }
+        }
+        stage("clone: github repo") {
+            steps {
+                git url: "https://github.com/chaudharyansh223/DevOps-Projects.git", branch: "main"
+                echo "repo cloned"
+                }
+        }
+        stage("validate: docker image tag") {
+            steps {
+                echo "backend docker image tag: ${params.BACKEND_DOCKER_TAG}"
+                echo "backend docker image : ${params.FRONTEND_DOCKER_IMAGE}"
+            }
+        }
+        stage("update the k8s manifest file") {
+            steps {
+                sh """
+                sed -i "s|anshchaudhary/notes-app-backend.*|anshchaudhary/notes-app-backend:${BACKEND_DOCKER_TAG}|g" ./Notes-app-k8s-deploy/kubernetes/backend_deploy.yml
+                """
+            }
+        }
+        stage("psuh: commit on github") {
+            steps {
+                withCredentials([gitUsernamePassword(credentialsId: 'Github-cred', gitToolName: "Default")]) {
+                    sh """
+                    echo "echo repo status"
+                    git status
+
+                    echo "stage every changes"
+                    git add .
+
+                    echo "commit changes"
+                    git commit -m "update manifest files" .
+
+                    echo "push to github"
+                    git push https://github.com/chaudharyansh223/DevOps-Projects.git main
+                    """
+                }
+            }
+        }
+    }
+    post {
+    always {
+        script {
+            def status = currentBuild.currentResult
+            def color = (status == "SUCCESS") ? '#28a745' : '#dc3545'
+            def duration = currentBuild.durationString.replace(' and counting', '')
+            def imageTag = params.BACKEND_DOCKER_TAG ?: "v1.0.${env.BUILD_NUMBER}"
+
+            emailext(
+                to: "jaa85628@gmail.com",
+                subject: "Notes-app has deployed successfully [${status}] ${env.JOB_NAME} - Build #${env.BUILD_NUMBER}",
+                mimeType: "text/html",
+                attachLog: (status != "SUCCESS"),
+                body: """
+                <html>
+                <body style="font-family: Arial, sans-serif; color: #333;">
+                    <div style="border-left: 6px solid ${color}; padding-left: 15px;">
+                        <h2 style="color: ${color}; margin-bottom: 5px;">Pipeline ${status}</h2>
+                        <p style="margin-top: 0;">Job: <strong>${env.JOB_NAME}</strong></p>
+                    </div>
+                    <table style="border-collapse: collapse; width: 100%; max-width: 600px; margin-top: 15px;">
+                        <tr style="background-color: #f4f4f4;">
+                            <td style="padding: 8px; border: 1px solid #ddd;"><strong>Build Number</strong></td>
+                            <td style="padding: 8px; border: 1px solid #ddd;">#${env.BUILD_NUMBER}</td>
+                        </tr>
+                        <tr>
+                            <td style="padding: 8px; border: 1px solid #ddd;"><strong>Image Tag</strong></td>
+                            <td style="padding: 8px; border: 1px solid #ddd;">${imageTag}</td>
+                        </tr>
+                        <tr style="background-color: #f4f4f4;">
+                            <td style="padding: 8px; border: 1px solid #ddd;"><strong>Duration</strong></td>
+                            <td style="padding: 8px; border: 1px solid #ddd;">${duration}</td>
+                        </tr>
+                        <tr>
+                            <td style="padding: 8px; border: 1px solid #ddd;"><strong>Console Output</strong></td>
+                            <td style="padding: 8px; border: 1px solid #ddd;">
+                                <a href="${env.BUILD_URL}console">Open Build Logs</a>
+                            </td>
+                        </tr>
+                    </table>
+                </body>
+                </html>
+                """
+            )
+        }
+    }
+}
+}

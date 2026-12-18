@@ -13,4 +13,4 @@ WORKDIR /notes/backend/
 
 COPY --from=stage1 /notes/backend/ .
 
-CMD ["npm", "server.js"]
+CMD ["node", "server.js"]

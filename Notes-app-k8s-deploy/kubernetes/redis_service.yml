@@ -5,6 +5,8 @@ metadata:
   namespace: notes-webapp
 spec:
   type: ClusterIP
+  selector:
+    db: redis
   ports:
     - targetPort: 6379
       port: 8085

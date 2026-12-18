@@ -1,0 +1,97 @@
+pipeline {
+    agent any
+    environment {
+        SONAR_HOME = tool "Sonar"
+    }
+    parameters {
+        string(name: "BACKEND_DOCKER_TAG", defaultValue: "", description: "setting docker image for latest push")
+    }
+    stages {
+        stage("validate: parameters") {
+            steps {
+                script {
+                    if (params.BACKEND_DOCKER_TAG == "") {
+                        error("docker images tag didn't recieve")
+                    }
+                }
+            }
+        }
+        stage("clean: workspace") {
+            steps {
+                cleanWs()
+            }
+        }
+        stage("clone: github repo") {
+            steps {
+                git url:"https://github.com/chaudharyansh223/DevOps-Projects.git", branch: "main"
+                echo "repo cloned"
+            }
+        }
+        stage("trivy: filesystem check") {
+            steps {
+                sh "trivy fs ./Notes-app-k8s-deploy"
+            }
+        }
+        stage("OWASP: dependency check") {
+            steps {
+                withCredentials([string(credentialsId: "Api_key_OWASP", variable: "NVD_API_KEY")]) {
+                    dependencyCheck additionalArguments: "--scan ./Notes-app-k8s-deploy --format XML --nvdApiKey ${NVD_API_KEY}", odcInstallation: "OWASP"
+                }
+                dependencyCheckPublisher pattern: "**/dependency-check-report.xml"
+            }
+}
+        stage("sonarQube-cli: code analysis") {
+            steps {
+                withSonarQubeEnv("sonar") {
+                    sh """
+                    ${SONAR_HOME}/bin/sonar-scanner \
+                    -Dsonar.projectName="notes-webapp" \
+                    -Dsonar.projectKey="notes-webapp" \
+                    -Dsonar.sources=./Notes-app-k8s-deploy
+                    """
+                }
+            }
+        }
+        stage("sonarQube-QualityGate: quality gate PASS || Fail ") {
+            steps {
+                timeout(time:5, unit: "MINUTES") {
+                    waitForQualityGate abortPipeline: false
+                }
+            }
+        }
+        stage("docker image: build") {
+            parallel {
+                stage("building backend docker image") {
+                    steps {
+                        sh "docker build -f ./Notes-app-k8s-deploy/backend/Dockerfile -t anshchaudhary/notes-app-backend:${BACKEND_DOCKER_TAG} ."
+                    }
+                }
+                stage("building frontend docker image") {
+                    steps {
+                        sh "docker build -f ./Notes-app-k8s-deploy/nginx/Dockerfile -t anshchaudhary/notes-app-frontend ."
+                    }
+                }
+            }
+        }
+        stage("docker: image build and push artifact to dockerhub") {
+            steps {
+                withCredentials([usernamePassword(credentialsId: "DockerCred", 
+                usernameVariable: "DockerUser", passwordVariable: "DockerPass")]) {
+                    sh "docker login -u ${DockerUser} -p ${DockerPass}"
+                }
+                sh "docker push anshchaudhary/notes-app-backend:${BACKEND_DOCKER_TAG}"
+                sh "docker push anshchaudhary/notes-app-frontend"
+
+            }
+        }
+    }
+    post {
+        success {
+            archiveArtifacts artifacts: "**/*.xml", followSymlinks: false
+            build job: "project1-CD", parameters: [
+                string(name: "BACKEND_DOCKER_TAG", value: "${params.BACKEND_DOCKER_TAG}"),
+                string(name: "FRONTEND_DOCKER_IMAGE", value: "notes-app-frontend")
+            ]
+        }
+    }
+}

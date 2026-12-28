@@ -40,13 +40,13 @@ SERVER_HOST = "0.0.0.0"
 SERVER_PORT = 8000
 
 # Where the LLM service is running in Docker Compose.
-LLM_BASE_URL = "http://llama:11434"
+LLM_BASE_URL = "http://ollama:11434"
 
 # API mode: "ollama" (native /api/chat and /api/tags)
 LLM_MODE = "ollama"
 
 # Model served by Ollama
-LLM_MODEL = "llama3.2"
+LLM_MODEL = "llama3.2:1b"
 
 # Optional API key (not needed for local LLMs)
 LLM_API_KEY = ""

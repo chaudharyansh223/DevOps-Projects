@@ -10,7 +10,7 @@ pipeline {
                     sh """
                     ssh -i $Ssh_Key -o StrictHostKeyChecking=no ubuntu@ec2-13-202-81-25.ap-south-1.compute.amazonaws.com
                     rm -rf ./AI+DevOps
-                    git url:"https://github.com/chaudharyansh223/DevOps-Projects.git", branch:"main"
+                    git clone https://github.com/chaudharyansh223/DevOps-Projects.git
                     sed -i "s|anshchaudhary/chatbot:.*|anshchaudhary/chatbot:${DOCKER_IMAGE_TAG}|g" ./AI+DevOps/compose.yml
                     docker compose up -d
                     """

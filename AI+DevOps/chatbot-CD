@@ -8,7 +8,7 @@ pipeline {
             steps {
                 withCredentials([file(credentialsId:"Ec2_Ssh_cred", variable: "Ssh_Key")]) {
                     sh """
-                    ssh -i $Ssh_Key -o StrictHostKeyChecking=no ec2@uxbwbb
+                    ssh -i $Ssh_Key -o StrictHostKeyChecking=no ubuntu@ec2-13-202-81-25.ap-south-1.compute.amazonaws.com
                     rm -rf .
                     git url:"https://github.com/chaudharyansh223/DevOps-Projects.git", branch:"main"
                     sed -i "s|anshchaudhary/chatbot:.*|anshchaudhary/chatbot:${DOCKER_IMAGE_TAG}|g" ./AI+DevOps/compose.yml

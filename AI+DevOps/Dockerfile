@@ -2,6 +2,6 @@ FROM python:3.12-slim
  
 WORKDIR ./app
 
-COPY ./chatbot.py .
+COPY ./AI+DevOps/chatbot.py .
 
 CMD ["python", "chatbot.py"]

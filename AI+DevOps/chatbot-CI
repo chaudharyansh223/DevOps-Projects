@@ -1,0 +1,50 @@
+pipeline {
+    agent any
+    parameters {
+        string(name: "DOCKER_IMAGE_TAG", defaultValue: "", description: "chatbot image tag") 
+    }
+    stages {
+        stage("validate: parameter") {
+            steps {
+                script {
+                    if (params.DOCKER_IMAGE_TAG == "") {
+                        error("docker image didn't provide")
+                    }
+                }
+            }
+        }
+        stage("clean: workspace") {
+            steps {
+                cleanWS()
+            }
+        }
+        stage("clone: github repo") {
+            steps {
+                git url:"https://github.com/chaudharyansh223/DevOps-Projects.git", branch:"main"
+                echo "repo cloned"
+            }
+        }
+        stage("build: chatbot docker image") {
+            steps {
+                sh "docker build -t anshchaudhary/chatbot:${DOCKER_IMAGE_TAG} ."
+            }
+        }
+        stage("dockerHub: push image") {
+            steps {
+                withCredentials([usernamePassword(credentialsId: "DockerCred",
+                usernameVariable: "Dockeruser", passwordVariable: "DockerPass")]){
+                    sh "docker login ${DockerUser} -p ${DockerPass}"
+                }
+              sh "docker push anshchaudhary/chatbot:${DOCKER_IMAGE_TAG}"
+            }
+        }
+    }
+    post {
+        success {
+           build job: chatbot-CD, parameters: [
+            string(name: "DOCKER_IMAGE_TAG", value: "${params.DOCKER_IMAGE_TAG}")
+           ]
+        }
+       
+    }
+}

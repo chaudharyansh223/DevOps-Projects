@@ -33,7 +33,7 @@ pipeline {
             steps {
                 withCredentials([usernamePassword(credentialsId: "DockerCred",
                 usernameVariable: "Dockeruser", passwordVariable: "DockerPass")]){
-                    sh "docker login ${DockerUser} -p ${DockerPass}"
+                    sh "docker login -u ${DockerUser} -p ${DockerPass}"
                 }
               sh "docker push anshchaudhary/chatbot:${DOCKER_IMAGE_TAG}"
             }

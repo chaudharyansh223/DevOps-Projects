@@ -1,0 +1,34 @@
+services:
+  chatbot:
+    image: chaudharyansh/chatbot:v1
+    container_name: "chatbot"
+    ports:
+      - "8000:8000"
+    networks:
+      - "Ai-devops"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      stat_period: 20s
+    depends_on:
+      - llm
+  
+  llm:
+    image: ollama/ollama:latest
+    container_name: llm-brain
+    networks:
+      - "Ai-devops"
+    healthcheck:
+      test: ["CMD-SHELL", "ollama pull llama3.2; ollama list | grep -q llama3.2"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 300s
+    volumes:
+      - "llama_data:/root/.ollama"
+networks:
+  Ai-devops:
+volumes:
+  llama_data:

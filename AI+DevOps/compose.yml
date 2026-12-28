@@ -1,6 +1,6 @@
 services:
   chatbot:
-    image: chaudharyansh/chatbot:v1.0
+    image: anshchaudhary/chatbot:v1.0
     container_name: "chatbot"
     ports:
       - "8000:8000"

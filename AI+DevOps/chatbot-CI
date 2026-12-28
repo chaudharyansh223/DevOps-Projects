@@ -41,7 +41,7 @@ pipeline {
     }
     post {
         success {
-           build job: "chatbot-CD", parameters: [
+           build job: "chatbot-CD", wait: false, parameters: [
             string(name: "DOCKER_IMAGE_TAG", value: "${params.DOCKER_IMAGE_TAG}")
            ]
         }

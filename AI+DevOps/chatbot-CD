@@ -6,19 +6,21 @@ pipeline {
     stages {
         stage("clone: github repo") {
             steps {
-                withCredentials([file(credentialsId:"Ec2_Ssh_cred", variable: "Ssh_Key")]) {
+                withCredentials([file(credentialsId:"Ec2_Ssh_cred", variable: "Ssh_Key"),
+                   usernamePassword(credentialsId: "DockerCred", usernameVariable: "DockerUser", 
+                   passwordVariable: "DockerPass")]){
                     sh """
                     ssh -i $Ssh_Key -o StrictHostKeyChecking=no ubuntu@ec2-13-202-81-25.ap-south-1.compute.amazonaws.com << EOF
                     set -e
                     rm -rf ./DevOps-Projects
                     git clone https://github.com/chaudharyansh223/DevOps-Projects.git
                     cd ./DevOps-Projects/AI+DevOps/
+                    docker login -u ${DockerUser} -p ${DockerPass}
                     sed -i "s|anshchaudhary/chatbot:.*|anshchaudhary/chatbot:${DOCKER_IMAGE_TAG}|g" compose.yml
                     docker compose up -d
 EOF
                     """
-                }
-                
+                 }  
             }
         }
     }

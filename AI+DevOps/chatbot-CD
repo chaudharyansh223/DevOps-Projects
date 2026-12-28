@@ -6,7 +6,7 @@ pipeline {
     stages {
         stage("clone: github repo") {
             steps {
-                withCredentials([file(credentialsId:"Ec2_Ssh_cred", Variable: "Ssh_Key")]) {
+                withCredentials([file(credentialsId:"Ec2_Ssh_cred", variable: "Ssh_Key")]) {
                     sh """
                     ssh -i $Ssh_Key -o StrictHostKeyChecking=no ec2@uxbwbb
                     rm -rf .

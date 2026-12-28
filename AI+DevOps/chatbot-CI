@@ -26,7 +26,7 @@ pipeline {
         }
         stage("build: chatbot docker image") {
             steps {
-                sh "docker build -t anshchaudhary/chatbot:${DOCKER_IMAGE_TAG} ."
+                 sh "docker build -f ./AI+DevOps/Dockerfile -t anshchaudhary/chatbot:${DOCKER_IMAGE_TAG} ."
             }
         }
         stage("dockerHub: push image") {

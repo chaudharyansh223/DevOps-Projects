@@ -21,7 +21,7 @@ services:
     container_name: llm-brain
     networks:
       - "Ai-devops"
-    entrypoint: ["/bin/sh", "-c", "ollama serve & pid=$$!; until ollama list >/dev/null 2>&1; do sleep 1; done; ollama pull llama3.2; wait $$pid"]"
+    entrypoint: ["/bin/sh", "-c", "ollama serve & pid=$$!; until ollama list >/dev/null 2>&1; do sleep 1; done; ollama pull llama3.2; wait $$pid"]
     healthcheck:
       test: ["CMD-SHELL", "ollama list | grep -q llama3.2"]
       interval: 15s

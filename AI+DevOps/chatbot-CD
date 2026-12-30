@@ -10,7 +10,7 @@ pipeline {
                    usernamePassword(credentialsId: "DockerCred", usernameVariable: "DockerUser", 
                    passwordVariable: "DockerPass")]){
                     sh """
-                    ssh -i $Ssh_Key -o StrictHostKeyChecking=no ubuntu@ec2-13-202-81-25.ap-south-1.compute.amazonaws.com << EOF
+                    ssh -i $Ssh_Key -o StrictHostKeyChecking=no ubuntu@ec2-15-206-208-43.ap-south-1.compute.amazonaws.com << EOF
                     set -e
                     rm -rf ./DevOps-Projects
                     git clone https://github.com/chaudharyansh223/DevOps-Projects.git

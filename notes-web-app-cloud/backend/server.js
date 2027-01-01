@@ -1,83 +1,87 @@
 const express = require('express');
 const cors = require('cors');
+const helmet = require('helmet');
+const compression = require('compression');
 const morgan = require('morgan');
 const { initDB, getPool } = require('./db');
-const {
-  initRedis,
-  pingRedis,
-  getCache,
-  setCache,
-  invalidateNotesCache,
-} = require('./redis');
 
 const app = express();
-const PORT = process.env.PORT || 5000;
+const PORT = parseInt(process.env.PORT, 10) || 5000;
 
-// Middleware
-app.use(cors());
+// Trust X-Forwarded-* headers from AWS CloudFront and Application Load Balancer (ALB)
+app.set('trust proxy', true);
+
+// Security headers & gzip compression (replaces Nginx gzip in direct EC2 + ALB setup)
+app.use(helmet());
+app.use(compression());
+
+// CORS configuration (supports comma-separated origins, e.g. CloudFront URL, or '*' by default)
+const rawOrigins = process.env.CORS_ORIGIN || '*';
+const corsOrigin =
+  rawOrigins === '*'
+    ? '*'
+    : rawOrigins.split(',').map((origin) => origin.trim()).filter(Boolean);
+
+app.use(
+  cors({
+    origin: corsOrigin,
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization'],
+  })
+);
+
 app.use(express.json({ limit: '10mb' }));
-app.use(morgan('dev'));
+app.use(morgan(process.env.NODE_ENV === 'production' ? 'combined' : 'dev'));
 
-// Health check endpoint
-app.get('/api/health', async (req, res) => {
+// Prevent CloudFront / browser caching of dynamic API responses
+app.use('/api', (req, res, next) => {
+  res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  res.set('Pragma', 'no-cache');
+  res.set('Expires', '0');
+  next();
+});
+
+// Health check handler (supports both /api/health and /health for AWS ALB Target Group)
+async function healthCheckHandler(req, res) {
   try {
     const pool = getPool();
     const [rows] = await pool.query('SELECT 1 as healthy');
-    const redisHealthy = await pingRedis();
     res.json({
       status: 'ok',
       timestamp: new Date().toISOString(),
       database: rows[0].healthy === 1 ? 'connected' : 'disconnected',
-      redis: redisHealthy ? 'connected' : 'disconnected'
     });
   } catch (err) {
     res.status(503).json({
       status: 'error',
       message: 'Database connection error',
-      error: err.message
+      error: process.env.NODE_ENV === 'production' ? undefined : err.message,
     });
   }
-});
+}
+
+app.get('/api/health', healthCheckHandler);
+app.get('/health', healthCheckHandler);
 
 // GET /api/notes - Retrieve all notes (with optional search query)
 app.get('/api/notes', async (req, res, next) => {
   try {
     const pool = getPool();
     const { q } = req.query;
-    const trimmedQuery = q ? q.trim() : '';
-    const cacheKey = trimmedQuery
-      ? `notes:search:${trimmedQuery.toLowerCase()}`
-      : 'notes:all';
 
-    // 1. Check Redis cache first
-    const cachedNotes = await getCache(cacheKey);
-    if (cachedNotes !== null) {
-      return res.json({
-        success: true,
-        source: 'redis',
-        count: cachedNotes.length,
-        data: cachedNotes
-      });
-    }
-
-    // 2. Fallback to MySQL on cache miss
     let query = 'SELECT * FROM notes';
-    let params = [];
+    const params = [];
 
-    if (trimmedQuery) {
+    if (q && q.trim()) {
       query += ' WHERE title LIKE ? OR content LIKE ?';
-      const searchTerm = `%${trimmedQuery}%`;
+      const searchTerm = `%${q.trim()}%`;
       params.push(searchTerm, searchTerm);
     }
 
     query += ' ORDER BY is_pinned DESC, updated_at DESC';
 
     const [notes] = await pool.query(query, params);
-
-    // 3. Save result to Redis cache
-    await setCache(cacheKey, notes);
-
-    res.json({ success: true, source: 'mysql', count: notes.length, data: notes });
+    res.json({ success: true, count: notes.length, data: notes });
   } catch (err) {
     next(err);
   }
@@ -88,24 +92,13 @@ app.get('/api/notes/:id', async (req, res, next) => {
   try {
     const pool = getPool();
     const { id } = req.params;
-    const cacheKey = `notes:id:${id}`;
 
-    // 1. Check Redis cache first
-    const cachedNote = await getCache(cacheKey);
-    if (cachedNote !== null) {
-      return res.json({ success: true, source: 'redis', data: cachedNote });
-    }
-
-    // 2. Fallback to MySQL
     const [notes] = await pool.query('SELECT * FROM notes WHERE id = ?', [id]);
     if (notes.length === 0) {
       return res.status(404).json({ success: false, message: 'Note not found' });
     }
 
-    // 3. Cache single note in Redis
-    await setCache(cacheKey, notes[0]);
-
-    res.json({ success: true, source: 'mysql', data: notes[0] });
+    res.json({ success: true, data: notes[0] });
   } catch (err) {
     next(err);
   }
@@ -120,7 +113,7 @@ app.post('/api/notes', async (req, res, next) => {
     if (!title && !content) {
       return res.status(400).json({
         success: false,
-        message: 'A note must have at least a title or some content'
+        message: 'A note must have at least a title or some content',
       });
     }
 
@@ -136,13 +129,10 @@ app.post('/api/notes', async (req, res, next) => {
 
     const [newNote] = await pool.query('SELECT * FROM notes WHERE id = ?', [result.insertId]);
 
-    // Invalidate cached lists/searches in Redis
-    await invalidateNotesCache();
-
     res.status(201).json({
       success: true,
       message: 'Note created successfully',
-      data: newNote[0]
+      data: newNote[0],
     });
   } catch (err) {
     next(err);
@@ -174,13 +164,10 @@ app.put('/api/notes/:id', async (req, res, next) => {
 
     const [updatedNote] = await pool.query('SELECT * FROM notes WHERE id = ?', [id]);
 
-    // Invalidate Redis cache after update
-    await invalidateNotesCache();
-
     res.json({
       success: true,
       message: 'Note updated successfully',
-      data: updatedNote[0]
+      data: updatedNote[0],
     });
   } catch (err) {
     next(err);
@@ -201,13 +188,10 @@ app.patch('/api/notes/:id/pin', async (req, res, next) => {
     const newPinnedStatus = notes[0].is_pinned ? 0 : 1;
     await pool.query('UPDATE notes SET is_pinned = ? WHERE id = ?', [newPinnedStatus, id]);
 
-    // Invalidate Redis cache after pin toggle
-    await invalidateNotesCache();
-
     res.json({
       success: true,
       message: `Note ${newPinnedStatus ? 'pinned' : 'unpinned'} successfully`,
-      is_pinned: !!newPinnedStatus
+      is_pinned: !!newPinnedStatus,
     });
   } catch (err) {
     next(err);
@@ -225,13 +209,10 @@ app.delete('/api/notes/:id', async (req, res, next) => {
       return res.status(404).json({ success: false, message: 'Note not found' });
     }
 
-    // Invalidate Redis cache after deletion
-    await invalidateNotesCache();
-
     res.json({
       success: true,
       message: 'Note deleted successfully',
-      id: parseInt(id, 10)
+      id: parseInt(id, 10),
     });
   } catch (err) {
     next(err);
@@ -249,19 +230,46 @@ app.use((err, req, res, next) => {
   res.status(500).json({
     success: false,
     message: 'Internal server error',
-    error: process.env.NODE_ENV === 'production' ? undefined : err.message
+    error: process.env.NODE_ENV === 'production' ? undefined : err.message,
   });
 });
 
-// Start Server after Database and Redis initialization
+// Start Server after Database initialization
+let server;
+
 initDB()
-  .then(async () => {
-    await initRedis();
-    app.listen(PORT, '0.0.0.0', () => {
+  .then(() => {
+    server = app.listen(PORT, '0.0.0.0', () => {
       console.log(`🚀 Notes backend API is running on http://0.0.0.0:${PORT}`);
     });
+
+    // Must exceed AWS ALB default idle timeout (60s) to prevent intermittent 502 Bad Gateway errors
+    server.keepAliveTimeout = 65000;
+    server.headersTimeout = 66000;
   })
   .catch((err) => {
     console.error('❌ Failed to initialize database on startup:', err.message);
     process.exit(1);
   });
+
+// Graceful shutdown for EC2 / Auto Scaling / systemd
+async function shutdown(signal) {
+  console.log(`\n[Server] Received ${signal}, shutting down gracefully...`);
+  if (server) {
+    server.close(async () => {
+      try {
+        const pool = getPool();
+        await pool.end();
+        console.log('[DB] MySQL pool closed.');
+      } catch {
+        // Pool was not initialized
+      }
+      process.exit(0);
+    });
+  } else {
+    process.exit(0);
+  }
+}
+
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));

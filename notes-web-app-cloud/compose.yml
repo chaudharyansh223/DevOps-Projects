@@ -1,0 +1,12 @@
+services:
+  notes-app:
+    image: anshchaudhary/notes-backend:v1.0.0
+    container_name: "notes-web-app"
+    ports:
+     - "5000:5000"
+    networks:
+      - "notes"
+    env_file:
+      - "./backend/.env"
+networks:
+  "notes":
